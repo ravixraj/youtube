@@ -1,8 +1,7 @@
-import { sql } from 'drizzle-orm'
 import {
   boolean,
   integer,
-  pgTable,
+  snakeCase,
   text,
   timestamp,
   unique,
@@ -11,15 +10,11 @@ import {
 } from 'drizzle-orm/pg-core'
 
 const timestamps = {
-  createdAt: timestamp({ precision: 3, mode: 'string' })
-    .default(sql`CURRENT_TIMESTAMP`)
-    .notNull(),
-  updatedAt: timestamp({ precision: 3, mode: 'string' })
-    .default(sql`CURRENT_TIMESTAMP`)
-    .notNull(),
+  createdAt: timestamp({ precision: 3, mode: 'string' }).defaultNow().notNull(),
+  updatedAt: timestamp({ precision: 3, mode: 'string' }).defaultNow().notNull(),
 }
 
-export const users = pgTable('users', {
+export const users = snakeCase.table('users', {
   id: uuid().defaultRandom().primaryKey(),
   fullname: varchar({ length: 20 }).notNull(),
   username: varchar({ length: 12 }).unique().notNull(),
@@ -31,7 +26,7 @@ export const users = pgTable('users', {
   ...timestamps,
 })
 
-export const videos = pgTable('videos', {
+export const videos = snakeCase.table('videos', {
   id: uuid().defaultRandom().primaryKey(),
   userId: uuid()
     .notNull()
@@ -46,7 +41,7 @@ export const videos = pgTable('videos', {
   ...timestamps,
 })
 
-export const tweets = pgTable('tweets', {
+export const tweets = snakeCase.table('tweets', {
   id: uuid().defaultRandom().primaryKey(),
   userId: uuid()
     .notNull()
@@ -55,7 +50,7 @@ export const tweets = pgTable('tweets', {
   ...timestamps,
 })
 
-export const subscriptions = pgTable(
+export const subscriptions = snakeCase.table(
   'subscriptions',
   {
     id: uuid().defaultRandom().primaryKey(),
@@ -70,7 +65,7 @@ export const subscriptions = pgTable(
   table => [unique().on(table.subscriberId, table.channelId)]
 )
 
-export const playlists = pgTable('playlists', {
+export const playlists = snakeCase.table('playlists', {
   id: uuid().defaultRandom().primaryKey(),
   name: varchar({ length: 30 }).notNull(),
   description: varchar({ length: 100 }).notNull(),
@@ -80,7 +75,7 @@ export const playlists = pgTable('playlists', {
   ...timestamps,
 })
 
-export const playlistVideos = pgTable('playlist_videos', {
+export const playlistVideos = snakeCase.table('playlist_videos', {
   id: uuid().defaultRandom().primaryKey(),
   playlistId: uuid()
     .notNull()
@@ -92,7 +87,7 @@ export const playlistVideos = pgTable('playlist_videos', {
   ...timestamps,
 })
 
-export const comments = pgTable('comments', {
+export const comments = snakeCase.table('comments', {
   id: uuid().defaultRandom().primaryKey(),
   userId: uuid()
     .notNull()
@@ -104,7 +99,7 @@ export const comments = pgTable('comments', {
   ...timestamps,
 })
 
-export const likes = pgTable(
+export const likes = snakeCase.table(
   'likes',
   {
     id: uuid().defaultRandom().primaryKey(),

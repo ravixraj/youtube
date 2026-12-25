@@ -1,33 +1,18 @@
 {
   "compilerOptions": {
     "target": "ESNext",
-    "module": "ESNext",
+    "module": "Preserve",
     "moduleResolution": "Bundler",
-    "skipLibCheck": true,
-    "lib": [
-      "ESNext"
-    ],
-    // type-safety / strictness
     "strict": true,
-    "noImplicitAny": true,
-    "noUncheckedIndexedAccess": true,
-    "noImplicitOverride": true,
-    "forceConsistentCasingInFileNames": true,
-    "noEmitOnError": true,
-    
-    // transpile/build
-    "removeComments": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
     "isolatedModules": true,
-    "rootDir": "src",
-    "outDir": "dist",
-
-    "jsxImportSource": "hono/jsx",
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "types": ["@types/node"],
+    "lib": ["ESNext"],
     "jsx": "react-jsx",
-
-    "paths": {
-      "@/*": ["./src/*"]
-    }
+    "jsxImportSource": "hono/jsx"
   },
-  "include": ["src", "worker-configuration.d.ts"],
-  "exclude": ["node_modules", "dist"]
+  "include": ["src", "cloudflare.config.ts", ".cloudflare/types"]
 }

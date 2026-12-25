@@ -2,7 +2,7 @@ import { zValidator as zv } from '@hono/zod-validator'
 import type { ValidationTargets } from 'hono'
 import type { ZodError, ZodType } from 'zod'
 import { HTTP, HttpStatus } from './http'
-import { ContentfulStatusCode } from 'hono/utils/http-status'
+import type { ContentfulStatusCode } from 'hono/utils/http-status'
 
 export const handleZodError = <T>(
   result: { success: true; data: T } | { success: false; error: ZodError }
