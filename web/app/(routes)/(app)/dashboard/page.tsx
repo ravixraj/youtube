@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import NextImage from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
@@ -15,7 +16,6 @@ import {
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card, CardContent } from "@/components/ui/card";
@@ -32,12 +32,24 @@ import {
   Image,
   LayoutDashboard,
   Settings,
-  ListVideo,
-  Bell,
   UserPlus,
   Heart,
-  Play,
 } from "lucide-react";
+
+const loadDashboardData = async () => {
+  return Promise.all([
+    dashboardAPI.getStats(),
+    dashboardAPI.getVideos(),
+    subscriptionAPI.getSubscribedChannels(),
+    likeAPI.getLikedVideos(),
+  ]);
+};
+
+const formatCount = (count: number) => {
+  if (count >= 1000000) return `${(count / 1000000).toFixed(1)}M`;
+  if (count >= 1000) return `${(count / 1000).toFixed(1)}K`;
+  return count.toLocaleString();
+};
 
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -58,11 +70,16 @@ export default function DashboardPage() {
   const [newPassword, setNewPassword] = useState("");
   const [passwordMsg, setPasswordMsg] = useState("");
 
-  const [accountForm, setAccountForm] = useState({
-    fullname: "",
-    email: "",
-    username: "",
-  });
+  const [accountOverrides, setAccountOverrides] = useState<{
+    fullname?: string;
+    email?: string;
+    username?: string;
+  }>({});
+  const accountForm = {
+    fullname: accountOverrides.fullname ?? user?.fullname ?? "",
+    email: accountOverrides.email ?? user?.email ?? "",
+    username: accountOverrides.username ?? user?.username ?? "",
+  };
   const [accountMsg, setAccountMsg] = useState("");
 
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
@@ -77,44 +94,28 @@ export default function DashboardPage() {
   const [likedVideos, setLikedVideos] = useState<Video[]>([]);
 
   useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
-    setLoading(true);
-    try {
-      const [statsRes, videosRes, subsRes, likedRes] = await Promise.all([
-        dashboardAPI.getStats(),
-        dashboardAPI.getVideos(),
-        subscriptionAPI.getSubscribedChannels(),
-        likeAPI.getLikedVideos(),
-      ]);
-      if (statsRes.data.data?.channelStats) {
-        setStats(statsRes.data.data.channelStats);
-      }
-      if (videosRes.data.data?.videos) {
-        setVideos(videosRes.data.data.videos);
-      }
-      if (subsRes.data.success && subsRes.data.data) {
-        setSubscribedChannels(subsRes.data.data.channels);
-      }
-      if (likedRes.data.success && likedRes.data.data) {
-        const likes = likedRes.data.data.likedVideos as any[];
-        setLikedVideos(likes.filter((l: any) => l.videoId));
-      }
-    } catch (err) {
-      console.error("Failed to load dashboard", err);
-    } finally {
-      setLoading(false);
-    }
-    if (user) {
-      setAccountForm({
-        fullname: user.fullname,
-        email: user.email,
-        username: user.username,
+    loadDashboardData()
+      .then(([statsRes, videosRes, subsRes, likedRes]) => {
+        if (statsRes.data.data?.channelStats) {
+          setStats(statsRes.data.data.channelStats);
+        }
+        if (videosRes.data.data?.videos) {
+          setVideos(videosRes.data.data.videos);
+        }
+        if (subsRes.data.success && subsRes.data.data) {
+          setSubscribedChannels(subsRes.data.data.channels);
+        }
+        if (likedRes.data.success && likedRes.data.data) {
+          const likes = likedRes.data.data.likedVideos as any[];
+          setLikedVideos(likes.filter((l: any) => l.videoId));
+        }
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error("Failed to load dashboard", err);
+        setLoading(false);
       });
-    }
-  };
+  }, []);
 
   const startEdit = (video: Video) => {
     setEditingVideo(video.id);
@@ -229,12 +230,6 @@ export default function DashboardPage() {
     }
   };
 
-  const formatCount = (count: number) => {
-    if (count >= 1000000) return `${(count / 1000000).toFixed(1)}M`;
-    if (count >= 1000) return `${(count / 1000).toFixed(1)}K`;
-    return count.toLocaleString();
-  };
-
   const tabs = [
     {
       id: "overview",
@@ -287,11 +282,13 @@ export default function DashboardPage() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-6">
-      <div className="w-full h-32 sm:h-48 bg-gradient-to-r from-primary/20 to-primary/5 rounded-xl mb-4 overflow-hidden">
+      <div className="relative w-full h-32 sm:h-48 bg-gradient-to-r from-primary/20 to-primary/5 rounded-xl mb-4 overflow-hidden">
         {user?.coverImage && (
-          <img
+          <NextImage
+            fill
             src={user.coverImage}
             alt="Cover"
+            sizes="100vw"
             className="w-full h-full object-cover"
           />
         )}
@@ -405,9 +402,11 @@ export default function DashboardPage() {
                         key={video.id}
                         className="flex items-center gap-3 p-3 rounded-lg hover:bg-muted/50 transition-colors"
                       >
-                        <img
+                        <NextImage
                           src={video.thumbnail || "/placeholder.png"}
                           alt={video.title}
+                          width={80}
+                          height={56}
                           className="w-20 h-14 object-cover rounded-lg shrink-0"
                         />
                         <div className="flex-1 min-w-0">
@@ -446,9 +445,11 @@ export default function DashboardPage() {
                 {videos.map((video) => (
                   <Card key={video.id}>
                     <CardContent className="flex flex-col sm:flex-row gap-4 pt-6">
-                      <img
+                      <NextImage
                         src={video.thumbnail || "/placeholder.png"}
                         alt={video.title}
+                        width={176}
+                        height={96}
                         className="w-full sm:w-44 h-24 object-cover rounded-lg shrink-0"
                       />
                       <div className="flex-1 min-w-0">
@@ -658,10 +659,10 @@ export default function DashboardPage() {
                       id="fullname"
                       value={accountForm.fullname}
                       onChange={(e) =>
-                        setAccountForm({
-                          ...accountForm,
+                        setAccountOverrides((prev) => ({
+                          ...prev,
                           fullname: e.target.value,
-                        })
+                        }))
                       }
                     />
                   </div>
@@ -672,10 +673,10 @@ export default function DashboardPage() {
                       type="email"
                       value={accountForm.email}
                       onChange={(e) =>
-                        setAccountForm({
-                          ...accountForm,
+                        setAccountOverrides((prev) => ({
+                          ...prev,
                           email: e.target.value,
-                        })
+                        }))
                       }
                     />
                   </div>
@@ -685,10 +686,10 @@ export default function DashboardPage() {
                       id="username"
                       value={accountForm.username}
                       onChange={(e) =>
-                        setAccountForm({
-                          ...accountForm,
+                        setAccountOverrides((prev) => ({
+                          ...prev,
                           username: e.target.value,
-                        })
+                        }))
                       }
                     />
                   </div>
@@ -793,9 +794,11 @@ export default function DashboardPage() {
                 </h3>
                 <div className="space-y-4">
                   {user?.coverImage && (
-                    <img
+                    <NextImage
                       src={user.coverImage}
                       alt="Current cover"
+                      width={640}
+                      height={128}
                       className="w-full h-32 object-cover rounded-lg"
                     />
                   )}

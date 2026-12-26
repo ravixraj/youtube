@@ -18,9 +18,31 @@ export default function UploadPage() {
     isPublished: true,
   });
   const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoDuration, setVideoDuration] = useState(0);
   const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
 
   const router = useRouter();
+
+  const handleVideoFileChange = (file: File | null) => {
+    setVideoFile(file);
+    setVideoDuration(0);
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    video.addEventListener(
+      "loadedmetadata",
+      () => {
+        setVideoDuration(Number.isFinite(video.duration) ? video.duration : 0);
+        URL.revokeObjectURL(url);
+      },
+      { once: true },
+    );
+    video.addEventListener("error", () => URL.revokeObjectURL(url), {
+      once: true,
+    });
+    video.src = url;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,6 +63,7 @@ export default function UploadPage() {
       data.append("title", formData.title);
       data.append("description", formData.description);
       data.append("isPublished", formData.isPublished ? "true" : "false");
+      data.append("duration", String(videoDuration));
       data.append("videoFile", videoFile);
       data.append("thumbnail", thumbnailFile);
 
@@ -82,7 +105,9 @@ export default function UploadPage() {
                 id="videoFile"
                 type="file"
                 accept="video/*"
-                onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
+                onChange={(e) =>
+                  handleVideoFileChange(e.target.files?.[0] || null)
+                }
                 required
               />
               {videoFile && (

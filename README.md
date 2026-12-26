@@ -10,9 +10,29 @@
 <h3 align="center"> TECH STACK<h3/>
 <p align="center">
   <a href="README.md">
-    <img
-      src="https://go-skill-icons.vercel.app/api/icons?i=typescript,pnpm,biome,react,nextjs,tailwind,hono,postgresql,prisma,neon,jwt,cloudflare" alt="tech stack"
-    />
+    <!-- js tooling -->
+    <img src="https://img.shields.io/badge/-1f1f1f?style=flat&logo=typescript&logoColor=3178C6" alt="TypeScript" height="36" />
+    <img src="https://img.shields.io/badge/-1f1f1f?style=flat&logo=bun&logoColor=FBF0DF" alt="Bun" height="36" />
+    <img src="https://img.shields.io/badge/-1f1f1f?style=flat&logo=vite&logoColor=646CFF" alt="Vite" height="36" />
+    <img src="https://img.shields.io/badge/-1f1f1f?style=flat&logo=oxc&logoColor=F74A00" alt="Oxc (oxlint + oxfmt)" height="36" />
+    <!-- frontend -->
+    <img src="https://img.shields.io/badge/-1f1f1f?style=flat&logo=nextdotjs&logoColor=FFFFFF" alt="Next.js" height="36" />
+    <img src="https://img.shields.io/badge/-1f1f1f?style=flat&logo=react&logoColor=61DAFB" alt="React" height="36" />
+    <img src="https://img.shields.io/badge/-1f1f1f?style=flat&logo=tailwindcss&logoColor=06B6D4" alt="Tailwind CSS" height="36" />
+    <img src="https://img.shields.io/badge/-1f1f1f?style=flat&logo=shadcnui&logoColor=FFFFFF" alt="shadcn/ui" height="36" />
+    <img src="https://img.shields.io/badge/-1f1f1f?style=flat&logo=radixui&logoColor=FFFFFF" alt="Radix UI" height="36" />
+    <img src="https://img.shields.io/badge/-1f1f1f?style=flat&logo=lucide&logoColor=F56565" alt="Lucide" height="36" />
+    <img src="https://img.shields.io/badge/-1f1f1f?style=flat&logo=axios&logoColor=5A29E4" alt="Axios" height="36" />
+    <!-- backend -->
+    <img src="https://img.shields.io/badge/-1f1f1f?style=flat&logo=hono&logoColor=FF6B00" alt="Hono" height="36" />
+    <img src="https://img.shields.io/badge/-1f1f1f?style=flat&logo=zod&logoColor=3E67B1" alt="Zod" height="36" />
+    <!-- db -->
+    <img src="https://img.shields.io/badge/-1f1f1f?style=flat&logo=drizzle&logoColor=C5F74F" alt="Drizzle" height="36" />
+    <img src="https://img.shields.io/badge/-1f1f1f?style=flat&logo=postgresql&logoColor=4169E1" alt="PostgreSQL" height="36" />
+    <img src="https://img.shields.io/badge/-1f1f1f?style=flat&logo=neon&logoColor=00E599" alt="Neon" height="36" />
+    <!-- infra -->
+    <img src="https://img.shields.io/badge/-1f1f1f?style=flat&logo=cloudflareworkers&logoColor=F6821F" alt="Cloudflare Workers" height="36" />
+    <img src="https://img.shields.io/badge/R2-F6821F?style=flat&logo=cloudflare&logoColor=white&label=" alt="Cloudflare R2" height="36" />
   </a>
 </p>
 
@@ -37,7 +57,7 @@ bun dev
 
 ```bash
 cd web
-pnpm install
+bun install
 cp .env.example .env
-pnpm dev
+bun dev
 ```

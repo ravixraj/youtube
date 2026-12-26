@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { type Video } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
@@ -9,41 +10,58 @@ interface VideoCardProps {
   onClick?: (videoId: string) => void;
 }
 
+const formatDuration = (duration: number) => {
+  const minutes = Math.floor(duration / 60);
+  const seconds = duration % 60;
+  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+};
+
+const formatViewCount = (count: number) => {
+  if (count >= 1000000) {
+    return `${(count / 1000000).toFixed(1)}M`;
+  }
+  if (count >= 1000) {
+    return `${(count / 1000).toFixed(1)}K`;
+  }
+  return count.toLocaleString();
+};
+
+const relativeTimeFormatter = new Intl.RelativeTimeFormat("en", {
+  numeric: "auto",
+});
+
+const formatDate = (dateString: string) => {
+  const diffDays = Math.round(
+    (new Date(dateString).getTime() - Date.now()) / (1000 * 60 * 60 * 24),
+  );
+  const absDays = Math.abs(diffDays);
+
+  let value: number;
+  let unit: Intl.RelativeTimeFormatUnit;
+
+  if (absDays < 7) {
+    value = diffDays;
+    unit = "day";
+  } else if (absDays < 30) {
+    value = Math.trunc(diffDays / 7);
+    unit = "week";
+  } else if (absDays < 365) {
+    value = Math.trunc(diffDays / 30);
+    unit = "month";
+  } else {
+    value = Math.trunc(diffDays / 365);
+    unit = "year";
+  }
+
+  const formatted = relativeTimeFormatter.format(value, unit);
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+};
+
 const VideoCard = ({ video, onClick }: VideoCardProps) => {
   const handleClick = () => {
     if (onClick) {
       onClick(video.id);
     }
-  };
-
-  const formatDuration = (duration: number) => {
-    const minutes = Math.floor(duration / 60);
-    const seconds = duration % 60;
-    return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-  };
-
-  const formatViewCount = (count: number) => {
-    if (count >= 1000000) {
-      return `${(count / 1000000).toFixed(1)}M`;
-    }
-    if (count >= 1000) {
-      return `${(count / 1000).toFixed(1)}K`;
-    }
-    return count.toLocaleString();
-  };
-
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffTime = Math.abs(now.getTime() - date.getTime());
-    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-
-    if (diffDays === 0) return "Today";
-    if (diffDays === 1) return "Yesterday";
-    if (diffDays < 7) return `${diffDays} days ago`;
-    if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
-    if (diffDays < 365) return `${Math.floor(diffDays / 30)} months ago`;
-    return `${Math.floor(diffDays / 365)} years ago`;
   };
 
   const CardContentInner = (
@@ -53,9 +71,11 @@ const VideoCard = ({ video, onClick }: VideoCardProps) => {
     >
       <div className="relative w-full pt-[56.25%]">
         <div className="absolute inset-0">
-          <img
+          <Image
+            fill
             src={video.thumbnail || "/placeholder-video.jpg"}
             alt={video.title}
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
             className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
           />
         </div>
@@ -73,9 +93,11 @@ const VideoCard = ({ video, onClick }: VideoCardProps) => {
           >
             <div className="h-9 w-9 rounded-full overflow-hidden bg-muted">
               {video.owner?.avatar ? (
-                <img
+                <Image
+                  fill
                   src={video.owner.avatar}
                   alt={video.owner.username}
+                  sizes="36px"
                   className="h-full w-full object-cover"
                 />
               ) : (

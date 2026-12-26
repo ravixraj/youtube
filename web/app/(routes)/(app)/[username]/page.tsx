@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,46 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import VideoCard from "../_components/VideoCard";
 
+const loadChannel = async (username: string) => {
+  const response = await userAPI.getChannel(username).catch((error) => {
+    console.error("Error fetching profile:", error);
+    return null;
+  });
+  return response?.data.success && response.data.data?.user
+    ? response.data.data.user
+    : null;
+};
+
+const loadVideos = async (userId: string) => {
+  const response = await videoAPI.search({ userId }).catch((error) => {
+    console.error("Error fetching videos:", error);
+    return null;
+  });
+  return response?.data.success && response.data.data
+    ? response.data.data.videos
+    : null;
+};
+
+const loadTweets = async (userId: string) => {
+  const response = await tweetAPI.getByUser(userId).catch((error) => {
+    console.error("Error fetching tweets:", error);
+    return null;
+  });
+  return response?.data.success && response.data.data
+    ? response.data.data.tweets
+    : null;
+};
+
+const loadPlaylists = async (userId: string) => {
+  const response = await playlistAPI.getByUser(userId).catch((error) => {
+    console.error("Error fetching playlists:", error);
+    return null;
+  });
+  return response?.data.success && response.data.data
+    ? response.data.data.playlists
+    : null;
+};
+
 export default function ProfilePage() {
   const { user } = useAuth();
   const params = useParams();
@@ -67,57 +108,38 @@ export default function ProfilePage() {
   const [subscribers, setSubscribers] = useState<any[]>([]);
 
   const username = params.username as string;
+  const channelId = channel?.id;
+
+  const refreshTweets = useCallback(async () => {
+    if (!channelId) return;
+    const items = await loadTweets(channelId);
+    if (items) setTweets(items);
+  }, [channelId]);
 
   useEffect(() => {
-    if (username) {
-      fetchProfile();
-    }
-  }, [username]);
-
-  useEffect(() => {
-    if (channel?.id) {
-      fetchVideos();
-      fetchTweets();
-      fetchPlaylists();
-    }
-  }, [channel?.id]);
-
-  const fetchProfile = async () => {
-    try {
-      const response = await userAPI.getChannel(username);
-      if (response.data.success && response.data.data?.user) {
-        const ch = response.data.data.user;
+    if (!username) return;
+    loadChannel(username).then((ch) => {
+      if (ch) {
         setChannel(ch);
         setIsSubscribed(ch.isSubscribed);
       }
-    } catch (error) {
-      console.error("Error fetching profile:", error);
-    }
-  };
-
-  const fetchVideos = async () => {
-    try {
-      const response = await videoAPI.search({ userId: channel?.id });
-      if (response.data.success && response.data.data) {
-        setVideos(response.data.data.videos);
-      }
-    } catch (error) {
-      console.error("Error fetching videos:", error);
-    }
-  };
-
-  const fetchTweets = async () => {
-    try {
-      const response = await tweetAPI.getByUser(channel?.id || "");
-      if (response.data.success && response.data.data) {
-        setTweets(response.data.data.tweets);
-      }
-    } catch (error) {
-      console.error("Error fetching tweets:", error);
-    } finally {
       setIsLoading(false);
-    }
-  };
+    });
+  }, [username]);
+
+  useEffect(() => {
+    if (!channelId) return;
+    Promise.all([
+      loadVideos(channelId),
+      loadTweets(channelId),
+      loadPlaylists(channelId),
+    ]).then(([videoList, tweetList, playlistList]) => {
+      if (videoList) setVideos(videoList);
+      if (tweetList) setTweets(tweetList);
+      if (playlistList) setPlaylists(playlistList);
+      setIsLoading(false);
+    });
+  }, [channelId]);
 
   const handleVideoClick = (videoId: string) => {
     router.push(`/watch/${videoId}`);
@@ -132,7 +154,7 @@ export default function ProfilePage() {
       if (response.data.success) {
         setEditingTweetId(null);
         setEditTweetContent("");
-        fetchTweets();
+        refreshTweets();
       }
     } catch (error) {
       console.error("Error updating tweet:", error);
@@ -178,18 +200,6 @@ export default function ProfilePage() {
       console.error("Error deleting tweet:", error);
     } finally {
       setDeletingTweetId(null);
-    }
-  };
-
-  const fetchPlaylists = async () => {
-    if (!channel?.id) return;
-    try {
-      const response = await playlistAPI.getByUser(channel.id);
-      if (response.data.success && response.data.data) {
-        setPlaylists(response.data.data.playlists);
-      }
-    } catch (error) {
-      console.error("Error fetching playlists:", error);
     }
   };
 
@@ -256,11 +266,13 @@ export default function ProfilePage() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-6">
-      <div className="w-full h-32 sm:h-48 bg-gradient-to-r from-primary/20 to-primary/5 rounded-xl mb-4 overflow-hidden">
+      <div className="relative w-full h-32 sm:h-48 bg-gradient-to-r from-primary/20 to-primary/5 rounded-xl mb-4 overflow-hidden">
         {channel.coverImage && (
-          <img
+          <Image
+            fill
             src={channel.coverImage}
             alt="Cover"
+            sizes="100vw"
             className="w-full h-full object-cover"
           />
         )}
@@ -493,12 +505,14 @@ export default function ProfilePage() {
                     <div className="relative w-full pt-[56.25%]">
                       {playlist.videos && playlist.videos.length > 0 ? (
                         <>
-                          <img
+                          <Image
+                            fill
                             src={
                               playlist.videos[0].thumbnail ||
                               "/placeholder-video.jpg"
                             }
                             alt={playlist.name}
+                            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                             className="absolute inset-0 h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
                           />
                           <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">

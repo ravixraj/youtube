@@ -1,12 +1,23 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
+import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
 import { playlistAPI, type Playlist } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Trash2, Play, ListVideo, ArrowLeft } from "lucide-react";
 import Link from "next/link";
+
+const loadPlaylist = async (playlistId: string) => {
+  const response = await playlistAPI.getById(playlistId).catch((error) => {
+    console.error("Error fetching playlist:", error);
+    return null;
+  });
+  return response?.data.success && response.data.data
+    ? response.data.data.playlist
+    : null;
+};
 
 export default function PlaylistDetailPage() {
   const params = useParams();
@@ -16,28 +27,25 @@ export default function PlaylistDetailPage() {
 
   const playlistId = params.id as string;
 
-  useEffect(() => {
-    if (playlistId) fetchPlaylist();
+  const refreshPlaylist = useCallback(async () => {
+    const item = await loadPlaylist(playlistId);
+    if (item) setPlaylist(item);
   }, [playlistId]);
 
-  const fetchPlaylist = async () => {
-    try {
-      const response = await playlistAPI.getById(playlistId);
-      if (response.data.success && response.data.data) {
-        setPlaylist(response.data.data.playlist);
-      }
-    } catch (error) {
-      console.error("Error fetching playlist:", error);
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    if (playlistId) {
+      loadPlaylist(playlistId).then((item) => {
+        if (item) setPlaylist(item);
+        setLoading(false);
+      });
     }
-  };
+  }, [playlistId]);
 
   const handleRemoveVideo = async (videoId: string) => {
     try {
       const response = await playlistAPI.removeVideo(playlistId, videoId);
       if (response.data.success) {
-        fetchPlaylist();
+        refreshPlaylist();
       }
     } catch (error) {
       console.error("Error removing video:", error);
@@ -101,9 +109,11 @@ export default function PlaylistDetailPage() {
                 </span>
                 <Link href={`/watch/${video.id}`} className="shrink-0">
                   <div className="relative w-40 h-24 rounded-lg overflow-hidden">
-                    <img
+                    <Image
+                      fill
                       src={video.thumbnail || "/placeholder-video.jpg"}
                       alt={video.title}
+                      sizes="160px"
                       className="w-full h-full object-cover"
                     />
                     <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">

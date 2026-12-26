@@ -1,6 +1,6 @@
 "use client";
 
-import { SearchIcon, Menu, Upload, LogOut, User, Video } from "lucide-react";
+import { SearchIcon, Menu, LogOut, User, Video } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";

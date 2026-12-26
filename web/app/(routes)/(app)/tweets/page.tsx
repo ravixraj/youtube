@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { tweetAPI, likeAPI, type Tweet } from "@/lib/api";
 import Link from "next/link";
@@ -22,11 +22,22 @@ import {
 } from "@/components/ui/alert-dialog";
 import { MessageSquare, Heart, Trash2, Edit3, Check, X } from "lucide-react";
 
+const loadTweets = async () => {
+  const response = await tweetAPI.getFeed().catch((error) => {
+    console.error("Error fetching tweets:", error);
+    return null;
+  });
+  return response?.data.success && response.data.data
+    ? response.data.data.tweets
+    : null;
+};
+
 export default function TweetsPage() {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const [tweets, setTweets] = useState<Tweet[]>([]);
   const [newTweet, setNewTweet] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [tweetsLoaded, setTweetsLoaded] = useState(false);
+  const loading = authLoading || (Boolean(user?.id) && !tweetsLoaded);
   const [posting, setPosting] = useState(false);
   const [deletingTweetId, setDeletingTweetId] = useState<string | null>(null);
   const [editingTweetId, setEditingTweetId] = useState<string | null>(null);
@@ -36,26 +47,19 @@ export default function TweetsPage() {
     Record<string, number>
   >({});
 
+  const refreshTweets = useCallback(async () => {
+    const feed = await loadTweets();
+    if (feed) setTweets(feed);
+  }, []);
+
   useEffect(() => {
     if (user?.id) {
-      fetchTweets();
-    } else {
-      setLoading(false);
+      loadTweets().then((feed) => {
+        if (feed) setTweets(feed);
+        setTweetsLoaded(true);
+      });
     }
   }, [user?.id]);
-
-  const fetchTweets = async () => {
-    try {
-      const response = await tweetAPI.getFeed();
-      if (response.data.success && response.data.data) {
-        setTweets(response.data.data.tweets);
-      }
-    } catch (error) {
-      console.error("Error fetching tweets:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,7 +70,7 @@ export default function TweetsPage() {
       const response = await tweetAPI.create({ content: newTweet });
       if (response.data.success) {
         setNewTweet("");
-        fetchTweets();
+        refreshTweets();
       }
     } catch (error) {
       console.error("Error creating tweet:", error);
@@ -84,7 +88,7 @@ export default function TweetsPage() {
       if (response.data.success) {
         setEditingTweetId(null);
         setEditTweetContent("");
-        fetchTweets();
+        refreshTweets();
       }
     } catch (error) {
       console.error("Error updating tweet:", error);

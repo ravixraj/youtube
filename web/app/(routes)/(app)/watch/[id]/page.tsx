@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +8,6 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Heart,
-  MessageSquare,
   ThumbsUp,
   Bell,
   Trash2,
@@ -42,6 +41,32 @@ import {
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
 
+const loadVideo = async (videoId: string) => {
+  const response = await videoAPI.getById(videoId).catch((error) => {
+    console.error("Error fetching video:", error);
+    return null;
+  });
+  return response?.data.success && response.data.data
+    ? response.data.data.video
+    : null;
+};
+
+const loadComments = async (videoId: string) => {
+  const response = await commentAPI.getByVideo(videoId).catch((error) => {
+    console.error("Error fetching comments:", error);
+    return null;
+  });
+  return response?.data.success && response.data.data
+    ? response.data.data.comments
+    : null;
+};
+
+const formatViewCount = (count: number) => {
+  if (count >= 1000000) return `${(count / 1000000).toFixed(1)}M`;
+  if (count >= 1000) return `${(count / 1000).toFixed(1)}K`;
+  return count.toLocaleString();
+};
+
 export default function WatchPage() {
   const params = useParams();
   const { user } = useAuth();
@@ -69,39 +94,30 @@ export default function WatchPage() {
 
   const videoId = params.id as string;
 
-  useEffect(() => {
-    if (videoId) {
-      fetchVideo();
-      fetchComments();
+  const refreshComments = useCallback(async () => {
+    const items = await loadComments(videoId);
+    if (items) {
+      setComments(items);
+      setCommentCount(items.length);
     }
   }, [videoId]);
 
-  const fetchVideo = async () => {
-    try {
-      const response = await videoAPI.getById(videoId);
-      if (response.data.success && response.data.data) {
-        const videoData = response.data.data.video;
+  useEffect(() => {
+    if (!videoId) return;
+    loadVideo(videoId).then((videoData) => {
+      if (videoData) {
         setVideo(videoData);
         setViewCount(videoData.viewCount);
       }
-    } catch (error) {
-      console.error("Error fetching video:", error);
-    } finally {
       setIsLoading(false);
-    }
-  };
-
-  const fetchComments = async () => {
-    try {
-      const response = await commentAPI.getByVideo(videoId);
-      if (response.data.success && response.data.data) {
-        setComments(response.data.data.comments);
-        setCommentCount(response.data.data.comments.length);
+    });
+    loadComments(videoId).then((items) => {
+      if (items) {
+        setComments(items);
+        setCommentCount(items.length);
       }
-    } catch (error) {
-      console.error("Error fetching comments:", error);
-    }
-  };
+    });
+  }, [videoId]);
 
   const handleCommentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,7 +131,7 @@ export default function WatchPage() {
 
       if (response.data.success) {
         setNewComment("");
-        fetchComments();
+        refreshComments();
       }
     } catch (error) {
       console.error("Error adding comment:", error);
@@ -156,7 +172,7 @@ export default function WatchPage() {
       if (response.data.success) {
         setEditingCommentId(null);
         setEditCommentContent("");
-        fetchComments();
+        refreshComments();
       }
     } catch (error) {
       console.error("Error updating comment:", error);
@@ -167,7 +183,7 @@ export default function WatchPage() {
     try {
       const response = await commentAPI.delete!(commentId);
       if (response.data.success) {
-        fetchComments();
+        refreshComments();
       }
     } catch (error) {
       console.error("Error deleting comment:", error);
@@ -194,11 +210,11 @@ export default function WatchPage() {
 
   const handleAddToPlaylist = async (
     playlistId: string,
-    videoId: string,
+    targetVideoId: string,
     playlistName: string,
   ) => {
     try {
-      const res = await playlistAPI.addVideo!(playlistId, videoId);
+      const res = await playlistAPI.addVideo!(playlistId, targetVideoId);
       if (res.data.success) {
         setShowAddToPlaylist(false);
         setPlaylistFeedback(`Added to "${playlistName}"`);
@@ -219,12 +235,6 @@ export default function WatchPage() {
     } catch (error) {
       console.error("Error fetching playlists:", error);
     }
-  };
-
-  const formatViewCount = (count: number) => {
-    if (count >= 1000000) return `${(count / 1000000).toFixed(1)}M`;
-    if (count >= 1000) return `${(count / 1000).toFixed(1)}K`;
-    return count.toLocaleString();
   };
 
   if (isLoading || !video) {

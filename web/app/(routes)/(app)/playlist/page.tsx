@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
+import Image from "next/image";
 import { useAuth } from "@/context/AuthContext";
 import { playlistAPI, type Playlist } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -10,11 +11,23 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ListVideo, Plus, Trash2, Play, Edit3 } from "lucide-react";
 import Link from "next/link";
 
+const loadPlaylists = async (userId: string) => {
+  const response = await playlistAPI.getByUser(userId).catch((error) => {
+    console.error("Error fetching playlists:", error);
+    return null;
+  });
+  return response?.data.success && response.data.data
+    ? response.data.data.playlists
+    : null;
+};
+
 export default function PlaylistsPage() {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
+  const userId = user?.id;
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [playlistsLoaded, setPlaylistsLoaded] = useState(false);
+  const loading = authLoading || (Boolean(userId) && !playlistsLoaded);
   const [creating, setCreating] = useState(false);
   const [formData, setFormData] = useState({
     name: "",
@@ -26,26 +39,19 @@ export default function PlaylistsPage() {
     description: "",
   });
 
-  useEffect(() => {
-    fetchPlaylists();
-  }, []);
+  const refreshPlaylists = useCallback(async () => {
+    if (!userId) return;
+    const items = await loadPlaylists(userId);
+    if (items) setPlaylists(items);
+  }, [userId]);
 
-  const fetchPlaylists = async () => {
-    if (!user?.id) {
-      setLoading(false);
-      return;
-    }
-    try {
-      const response = await playlistAPI.getByUser(user.id);
-      if (response.data.success && response.data.data) {
-        setPlaylists(response.data.data.playlists);
-      }
-    } catch (error) {
-      console.error("Error fetching playlists:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => {
+    if (!userId) return;
+    loadPlaylists(userId).then((items) => {
+      if (items) setPlaylists(items);
+      setPlaylistsLoaded(true);
+    });
+  }, [userId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,7 +63,7 @@ export default function PlaylistsPage() {
       if (response.data.success) {
         setFormData({ name: "", description: "" });
         setIsModalOpen(false);
-        fetchPlaylists();
+        refreshPlaylists();
       }
     } catch (error) {
       console.error("Error creating playlist:", error);
@@ -73,7 +79,7 @@ export default function PlaylistsPage() {
       if (response.data.success) {
         setEditingPlaylist(null);
         setEditFormData({ name: "", description: "" });
-        fetchPlaylists();
+        refreshPlaylists();
       }
     } catch (error) {
       console.error("Error updating playlist:", error);
@@ -85,7 +91,7 @@ export default function PlaylistsPage() {
       try {
         const response = await playlistAPI.delete(playlistId);
         if (response.data.success) {
-          fetchPlaylists();
+          refreshPlaylists();
         }
       } catch (error) {
         console.error("Error deleting playlist:", error);
@@ -130,12 +136,14 @@ export default function PlaylistsPage() {
                 <div className="relative w-full pt-[56.25%]">
                   {playlist.videos && playlist.videos.length > 0 ? (
                     <>
-                      <img
+                      <Image
+                        fill
                         src={
                           playlist.videos[0].thumbnail ||
                           "/placeholder-video.jpg"
                         }
                         alt={playlist.name}
+                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
                         className="absolute inset-0 h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                       <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
@@ -287,16 +295,16 @@ export default function PlaylistsPage() {
                   >
                     Description
                   </label>
-                    <Textarea
-                      id="description"
-                      value={formData.description}
-                      onChange={(e) =>
-                        setFormData({ ...formData, description: e.target.value })
-                      }
-                      placeholder="Enter playlist description"
-                      rows={3}
-                      required
-                    />
+                  <Textarea
+                    id="description"
+                    value={formData.description}
+                    onChange={(e) =>
+                      setFormData({ ...formData, description: e.target.value })
+                    }
+                    placeholder="Enter playlist description"
+                    rows={3}
+                    required
+                  />
                 </div>
                 <div className="flex gap-3 pt-2">
                   <Button type="submit" disabled={creating} className="flex-1">

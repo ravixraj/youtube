@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { videoAPI, type Video } from "@/lib/api";
 import VideoCard from "../_components/VideoCard";
@@ -10,57 +10,53 @@ export default function HomePage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const queryParam = searchParams.get("q") || "";
-  const [videos, setVideos] = useState<Video[]>([]);
-  const [searchResults, setSearchResults] = useState<Video[]>([]);
-  const [isLoading, setIsLoading] = useState(!queryParam);
-  const [isSearching, setIsSearching] = useState(false);
-
-  const fetchVideos = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const response = await videoAPI.search({
-        page: 1,
-        limit: 50,
-        sortBy: "createdAt",
-        sortOrder: "desc",
-      });
-      if (response.data.success && response.data.data) {
-        setVideos(response.data.data?.videos || []);
-      }
-    } catch (error) {
-      console.error("Error fetching videos:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  const handleSearch = useCallback(async (query: string) => {
-    setIsSearching(true);
-    try {
-      const response = await videoAPI.search({
-        query,
-        page: 1,
-        limit: 50,
-        sortBy: "createdAt",
-        sortOrder: "desc",
-      });
-      if (response.data.success && response.data.data) {
-        setSearchResults(response.data.data.videos);
-      }
-    } catch (error) {
-      console.error("Error searching:", error);
-    } finally {
-      setIsSearching(false);
-    }
-  }, []);
+  const [videos, setVideos] = useState<Video[] | null>(null);
+  const [searchResults, setSearchResults] = useState<Video[] | null>(null);
+  const isLoading = !queryParam && videos === null;
+  const isSearching = Boolean(queryParam) && searchResults === null;
 
   useEffect(() => {
     if (queryParam) {
-      handleSearch(queryParam);
+      videoAPI
+        .search({
+          query: queryParam,
+          page: 1,
+          limit: 50,
+          sortBy: "createdAt",
+          sortOrder: "desc",
+        })
+        .then((response) => {
+          setSearchResults(
+            response.data.success && response.data.data
+              ? response.data.data.videos
+              : [],
+          );
+        })
+        .catch((error) => {
+          console.error("Error searching:", error);
+          setSearchResults([]);
+        });
     } else {
-      fetchVideos();
+      videoAPI
+        .search({
+          page: 1,
+          limit: 50,
+          sortBy: "createdAt",
+          sortOrder: "desc",
+        })
+        .then((response) => {
+          setVideos(
+            response.data.success && response.data.data
+              ? response.data.data.videos || []
+              : [],
+          );
+        })
+        .catch((error) => {
+          console.error("Error fetching videos:", error);
+          setVideos([]);
+        });
     }
-  }, [queryParam, fetchVideos, handleSearch]);
+  }, [queryParam]);
 
   const handleVideoClick = (videoId: string) => {
     router.push(`/watch/${videoId}`);
@@ -75,7 +71,7 @@ export default function HomePage() {
               <VideoCardSkeleton key={index} />
             ))}
           </div>
-        ) : searchResults.length === 0 ? (
+        ) : !searchResults || searchResults.length === 0 ? (
           <div className="flex items-center justify-center min-h-[40vh]">
             <p className="text-muted-foreground text-lg">
               No videos found for &quot;{queryParam}&quot;
@@ -110,7 +106,7 @@ export default function HomePage() {
     );
   }
 
-  if (videos.length === 0) {
+  if (!videos || videos.length === 0) {
     return (
       <section className="w-full p-4">
         <div className="flex flex-col items-center justify-center min-h-[50vh] text-center">
