@@ -7,6 +7,7 @@ export const HttpStatus = {
   CREATED: 201,
   ACCEPTED: 202,
   NO_CONTENT: 204,
+  PARTIAL_CONTENT: 206,
 
   BAD_REQUEST: 400,
   UNAUTHORIZED: 401,

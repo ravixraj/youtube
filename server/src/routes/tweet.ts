@@ -1,11 +1,10 @@
-import { factory } from '#app'
+import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
+import { factory } from '#app'
+import { subscriptions, tweets } from '#db/schema'
 import { HTTP, HttpPhrase, HttpStatus } from '#lib/http'
 import { zValidator } from '#lib/zValidator'
 import { authMiddleware } from '#middlewares/auth'
-import { db as database } from '#db/index'
-import { subscriptions, tweets } from '#db/schema'
-import { and, eq } from 'drizzle-orm'
 
 const tweetIdParam = z.object({ tweetId: z.uuid('Invalid tweet ID') })
 
@@ -30,8 +29,8 @@ const tweet = factory
   .basePath('/tweets')
   .get('/user/:userId', zValidator('param', userIdParam), async c => {
     const { userId } = c.req.valid('param')
-    const db = database(c.env.DATABASE_URL)
-    const tweets = await db.query.tweets.findMany({
+    const db = c.get('db')
+    const tweetList = await db.query.tweets.findMany({
       where: {
         userId,
       },
@@ -48,14 +47,17 @@ const tweet = factory
       orderBy: { createdAt: 'desc' },
       limit: 10,
     })
-    if (!tweets) {
+    if (!tweetList) {
       throw HTTP.Error(HttpStatus.NOT_FOUND, 'Tweets not found')
     }
-    return c.json(HTTP.Response(HttpPhrase.OK, { tweets }), HttpStatus.OK)
+    return c.json(
+      HTTP.Response(HttpPhrase.OK, { tweets: tweetList }),
+      HttpStatus.OK
+    )
   })
   .get('/feed', authMiddleware, async c => {
     const userId = c.get('user')
-    const db = database(c.env.DATABASE_URL)
+    const db = c.get('db')
     const subscribedChannels = await db
       .select({ channelId: subscriptions.channelId })
       .from(subscriptions)
@@ -91,7 +93,7 @@ const tweet = factory
   .post('/', authMiddleware, zValidator('json', createTweetSchema), async c => {
     const userId = c.get('user')
     const { content } = c.req.valid('json')
-    const db = database(c.env.DATABASE_URL)
+    const db = c.get('db')
     const [newTweet] = await db
       .insert(tweets)
       .values({
@@ -122,7 +124,7 @@ const tweet = factory
       const userId = c.get('user')
       const { tweetId } = c.req.valid('param')
       const { content } = c.req.valid('json')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       const [updatedTweet] = await db
         .update(tweets)
         .set({
@@ -156,7 +158,7 @@ const tweet = factory
     async c => {
       const userId = c.get('user')
       const { tweetId } = c.req.valid('param')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       const [deletedTweet] = await db
         .delete(tweets)
         .where(and(eq(tweets.id, tweetId), eq(tweets.userId, userId)))

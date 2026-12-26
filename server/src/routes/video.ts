@@ -1,15 +1,14 @@
-import { factory } from '#app'
+import { and, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { factory } from '#app'
+import { videos } from '#db/schema'
 import { HTTP, HttpPhrase, HttpStatus } from '#lib/http'
+import { uploadToR2 } from '#lib/r2'
 import { zValidator } from '#lib/zValidator'
 import { authMiddleware } from '#middlewares/auth'
-import { videos } from '#db/schema'
-import { db as database } from '#db/index'
-import { uploadToCloudinary } from '#lib/cloudinary'
-import { and, eq, sql } from 'drizzle-orm'
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024
-const ACCEPTED_MIMES = ['image/png', 'image/jpeg', 'image/webp']
+const ACCEPTED_MIMES = ['image/png', 'image/jpeg', 'image/webp'] as const
 
 const videoIdParam = z.object({ videoId: z.uuid('Invalid video ID') })
 
@@ -23,26 +22,33 @@ export const searchVideosSchema = z.object({
 })
 
 const createVideoSchema = z.object({
-  title: z.string().min(1, 'Title is required').max(60, 'Title too long'),
-  description: z.string().max(160, 'Description too long'),
-  isPublished: z.coerce.boolean().default(true),
+  title: z
+    .string()
+    .min(1, { error: 'Title is required' })
+    .max(60, { error: 'Title too long' }),
+  description: z.string().max(160, { error: 'Description too long' }),
+  isPublished: z.stringbool().default(true),
+  duration: z.coerce.number().min(0).default(0),
   videoFile: z
-    .instanceof(File)
-    .refine(file => file.size > 0, 'Video file is required'),
+    .file()
+    .min(1, { error: 'Video file is required' })
+    .transform(value => value as File),
   thumbnail: z
-    .instanceof(File)
-    .refine(file => file.size > 0, 'File required')
-    .refine(file => file.size <= MAX_IMAGE_BYTES, {
-      message: `Max size ${MAX_IMAGE_BYTES} bytes`,
+    .file()
+    .min(1, { error: 'File required' })
+    .max(MAX_IMAGE_BYTES, { error: `Max size ${MAX_IMAGE_BYTES} bytes` })
+    .mime([...ACCEPTED_MIMES], {
+      error: `Allowed types: ${ACCEPTED_MIMES.join(', ')}`,
     })
-    .refine(file => !file.type || ACCEPTED_MIMES.includes(file.type), {
-      message: `Allowed types: ${ACCEPTED_MIMES.join(', ')}`,
-    }),
+    .transform(value => value as File),
 })
 
 const updateVideoSchema = z.object({
-  title: z.string().min(1, 'Title is required').max(60, 'Title too long'),
-  description: z.string().max(160, 'Description too long'),
+  title: z
+    .string()
+    .min(1, { error: 'Title is required' })
+    .max(60, { error: 'Title too long' }),
+  description: z.string().max(160, { error: 'Description too long' }),
 })
 
 const video = factory
@@ -51,7 +57,7 @@ const video = factory
   .get('/', zValidator('query', searchVideosSchema), async c => {
     const { page, limit, query, username, sortBy, sortOrder } =
       c.req.valid('query')
-    const db = database(c.env.DATABASE_URL)
+    const db = c.get('db')
     const skip = (page - 1) * limit
     const where = {
       isPublished: true,
@@ -77,16 +83,18 @@ const video = factory
         },
       },
     })
-    const videos = result.map(({ user, ...rest }) => ({
-      ...rest,
-      owner: user,
-    }))
-    return c.json(HTTP.Response(HttpPhrase.OK, { videos }), HttpStatus.OK)
+    const videoItems = result.map(({ user, ...rest }) =>
+      Object.assign(rest, { owner: user })
+    )
+    return c.json(
+      HTTP.Response(HttpPhrase.OK, { videos: videoItems }),
+      HttpStatus.OK
+    )
   })
   .get('/:videoId', zValidator('param', videoIdParam), async c => {
     const { videoId } = c.req.valid('param')
-    const db = database(c.env.DATABASE_URL)
-    const video = await db.query.videos.findFirst({
+    const db = c.get('db')
+    const foundVideo = await db.query.videos.findFirst({
       where: {
         id: videoId,
       },
@@ -101,33 +109,27 @@ const video = factory
         },
       },
     })
-    if (!video) {
+    if (!foundVideo) {
       throw HTTP.Error(HttpStatus.NOT_FOUND, 'Video does not exist')
     }
-    const { user, ...rest } = video
+    const { user, ...rest } = foundVideo
     return c.json(
-      HTTP.Response(HttpPhrase.OK, { video: { ...rest, owner: user } }),
+      HTTP.Response(HttpPhrase.OK, {
+        video: Object.assign(rest, { owner: user }),
+      }),
       HttpStatus.OK
     )
   })
   .post('/', authMiddleware, zValidator('form', createVideoSchema), async c => {
     const userId = c.get('user')
-    const { title, description, isPublished, videoFile, thumbnail } =
+    const { title, description, isPublished, duration, videoFile, thumbnail } =
       c.req.valid('form')
-    const { CLOUDINARY_CLOUD_NAME, CLOUDINARY_UPLOAD_PRESET } = c.env
+    const origin = new URL(c.req.url).origin
     const [videoUpload, thumbnailUpload] = await Promise.all([
-      uploadToCloudinary(
-        videoFile,
-        CLOUDINARY_CLOUD_NAME,
-        CLOUDINARY_UPLOAD_PRESET
-      ),
-      uploadToCloudinary(
-        thumbnail,
-        CLOUDINARY_CLOUD_NAME,
-        CLOUDINARY_UPLOAD_PRESET
-      ),
+      uploadToR2(videoFile, c.env.MEDIA_BUCKET, origin, 'videos'),
+      uploadToR2(thumbnail, c.env.MEDIA_BUCKET, origin, 'thumbnails'),
     ])
-    const db = database(c.env.DATABASE_URL)
+    const db = c.get('db')
     const [newVideo] = await db
       .insert(videos)
       .values({
@@ -135,9 +137,9 @@ const video = factory
         title,
         description,
         isPublished,
-        videoFile: videoUpload?.url,
-        thumbnail: thumbnailUpload?.url,
-        duration: Math.round(videoUpload.duration),
+        videoFile: videoUpload.url,
+        thumbnail: thumbnailUpload.url,
+        duration: Math.round(duration),
       })
       .returning({
         id: videos.id,
@@ -166,7 +168,7 @@ const video = factory
       const userId = c.get('user')
       const { videoId } = c.req.valid('param')
       const { title, description } = c.req.valid('json')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       const [updatedVideo] = await db
         .update(videos)
         .set({
@@ -201,7 +203,7 @@ const video = factory
     async c => {
       const userId = c.get('user')
       const { videoId } = c.req.valid('param')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       const [deletedVideo] = await db
         .delete(videos)
         .where(and(eq(videos.id, videoId), eq(videos.userId, userId)))
@@ -231,7 +233,7 @@ const video = factory
     async c => {
       const userId = c.get('user')
       const { videoId } = c.req.valid('param')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       const [updatedVideo] = await db
         .update(videos)
         .set({

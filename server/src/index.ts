@@ -2,12 +2,13 @@ import type { ApplyGlobalResponse } from 'hono/client'
 import { cors } from 'hono/cors'
 import { secureHeaders } from 'hono/secure-headers'
 import { factory } from '#app'
-import { HTTP, HttpPhrase, HttpStatus } from '#lib/http'
+import { dbMiddleware } from '#middlewares/db'
 import { notFoundHandler } from '#middlewares/not-found'
 import { onErrorHandler } from '#middlewares/on-error'
 import comment from '#routes/comment'
 import dashboard from '#routes/dashboard'
 import like from '#routes/like'
+import { media } from '#routes/media'
 import playlist from '#routes/playlist'
 import subscription from '#routes/subscription'
 import tweet from '#routes/tweet'
@@ -16,8 +17,13 @@ import video from '#routes/video'
 
 const app = factory
   .createApp()
-  .basePath('/api/v1')
   .use(secureHeaders())
+  .route('/media', media)
+  .notFound(notFoundHandler)
+  .onError(onErrorHandler)
+
+app
+  .basePath('/api/v1')
   .use('*', (c, next) =>
     cors({
       origin: [c.env.CLIENT_URL, 'https://yt.raviraj.xyz'],
@@ -28,6 +34,7 @@ const app = factory
       credentials: true,
     })(c, next)
   )
+  .use('*', dbMiddleware)
   .route('/', user)
   .route('/', tweet)
   .route('/', subscription)
@@ -36,8 +43,6 @@ const app = factory
   .route('/', like)
   .route('/', playlist)
   .route('/', dashboard)
-  .notFound(notFoundHandler)
-  .onError(onErrorHandler)
 
 export default app
 

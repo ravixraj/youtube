@@ -1,6 +1,5 @@
 import { eq, sql } from 'drizzle-orm'
 import { factory } from '#app'
-import { db as database } from '#db/index'
 import { subscriptions, users, videos } from '#db/schema'
 import { HTTP, HttpPhrase, HttpStatus } from '#lib/http'
 import { authMiddleware } from '#middlewares/auth'
@@ -10,7 +9,7 @@ const dashboard = factory
   .basePath('/dashboard')
   .get('/stats', authMiddleware, async c => {
     const userId = c.get('user')
-    const db = database(c.env.DATABASE_URL)
+    const db = c.get('db')
     const [user] = await db
       .select()
       .from(users)
@@ -43,7 +42,7 @@ const dashboard = factory
   })
   .get('/videos', authMiddleware, async c => {
     const userId = c.get('user')
-    const db = database(c.env.DATABASE_URL)
+    const db = c.get('db')
     const channelVideos = await db.query.videos.findMany({
       columns: {
         id: true,

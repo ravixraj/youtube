@@ -1,11 +1,10 @@
-import { factory } from '#app'
+import { and, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { factory } from '#app'
+import { playlists, playlistVideos } from '#db/schema'
 import { HTTP, HttpPhrase, HttpStatus } from '#lib/http'
 import { zValidator } from '#lib/zValidator'
 import { authMiddleware } from '#middlewares/auth'
-import { db as database } from '#db/index'
-import { playlists, playlistVideos } from '#db/schema'
-import { and, asc, eq, sql } from 'drizzle-orm'
 
 const playlistIdParam = z.object({ playlistId: z.uuid('Invalid playlist ID') })
 
@@ -42,7 +41,7 @@ const playlist = factory
     async c => {
       const userId = c.get('user')
       const { name, description } = c.req.valid('json')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       const [existingPlaylist] = await db
         .select()
         .from(playlists)
@@ -79,7 +78,7 @@ const playlist = factory
   )
   .get('/user/:userId', zValidator('param', userIdParam), async c => {
     const { userId } = c.req.valid('param')
-    const db = database(c.env.DATABASE_URL)
+    const db = c.get('db')
     const raw = await db.query.playlists.findMany({
       where: { userId },
       with: {
@@ -101,7 +100,7 @@ const playlist = factory
     if (!raw) {
       throw HTTP.Error(HttpStatus.NOT_FOUND, 'Playlists not found')
     }
-    const playlists = raw.map(p => ({
+    const playlistItems = raw.map(p => ({
       id: p.id,
       name: p.name,
       description: p.description,
@@ -110,7 +109,10 @@ const playlist = factory
       updatedAt: p.updatedAt,
       videos: p.playlistVideos.map(pv => pv.video),
     }))
-    return c.json(HTTP.Response(HttpPhrase.OK, { playlists }), HttpStatus.OK)
+    return c.json(
+      HTTP.Response(HttpPhrase.OK, { playlists: playlistItems }),
+      HttpStatus.OK
+    )
   })
   .get(
     '/:playlistId',
@@ -119,7 +121,7 @@ const playlist = factory
     async c => {
       const userId = c.get('user')
       const { playlistId } = c.req.valid('param')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       const raw = await db.query.playlists.findFirst({
         where: { id: playlistId, userId },
         with: {
@@ -141,7 +143,7 @@ const playlist = factory
       if (!raw) {
         throw HTTP.Error(HttpStatus.NOT_FOUND, 'Playlist not found')
       }
-      const playlist = {
+      const playlistData = {
         id: raw.id,
         name: raw.name,
         description: raw.description,
@@ -150,7 +152,10 @@ const playlist = factory
         updatedAt: raw.updatedAt,
         videos: raw.playlistVideos.map(pv => pv.video),
       }
-      return c.json(HTTP.Response(HttpPhrase.OK, { playlist }), HttpStatus.OK)
+      return c.json(
+        HTTP.Response(HttpPhrase.OK, { playlist: playlistData }),
+        HttpStatus.OK
+      )
     }
   )
   .patch(
@@ -160,7 +165,7 @@ const playlist = factory
     async c => {
       const userId = c.get('user')
       const { playlistId, videoId } = c.req.valid('param')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       const [existingPlaylist] = await db
         .select()
         .from(playlists)
@@ -202,7 +207,7 @@ const playlist = factory
     async c => {
       const userId = c.get('user')
       const { playlistId, videoId } = c.req.valid('param')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       const [existingPlaylist] = await db
         .select()
         .from(playlists)
@@ -229,7 +234,7 @@ const playlist = factory
     async c => {
       const userId = c.get('user')
       const { playlistId } = c.req.valid('param')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       const [existingPlaylist] = await db
         .select()
         .from(playlists)
@@ -253,7 +258,7 @@ const playlist = factory
       const userId = c.get('user')
       const { playlistId } = c.req.valid('param')
       const { name, description } = c.req.valid('json')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       const [existingPlaylist] = await db
         .select()
         .from(playlists)

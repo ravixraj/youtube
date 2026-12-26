@@ -1,10 +1,7 @@
 import { and, eq, not, or, sql } from 'drizzle-orm'
-import { factory } from '#app'
 import { z } from 'zod'
-import { db as database } from '#db/index'
+import { factory } from '#app'
 import { subscriptions, users } from '#db/schema'
-import { HTTP, HttpPhrase, HttpStatus } from '#lib/http'
-import { uploadToCloudinary } from '#lib/cloudinary'
 import {
   clearAuthCookies,
   generateAccessAndRefreshTokens,
@@ -14,50 +11,46 @@ import {
   verifyAccessToken,
   verifyRefreshToken,
 } from '#lib/helper'
-import { getCookie } from 'hono/cookie'
+import { HTTP, HttpPhrase, HttpStatus } from '#lib/http'
+import { uploadToR2 } from '#lib/r2'
 import { zValidator } from '#lib/zValidator'
 import { authMiddleware } from '#middlewares/auth'
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024
-const ACCEPTED_MIMES = ['image/png', 'image/jpeg', 'image/webp']
+const ACCEPTED_MIMES = ['image/png', 'image/jpeg', 'image/webp'] as const
 
 const strongPassword = z
   .string()
-  .min(6, { message: 'Password must be at least 6 characters long' })
-  .max(16, { message: 'Password must be at most 16 characters long' })
+  .min(6, { error: 'Password must be at least 6 characters long' })
+  .max(16, { error: 'Password must be at most 16 characters long' })
   .regex(/^(?=.*?[A-Z])(?=.*?[a-z])(?=.*?[0-9])(?=.*?[#?!@$%^&*-]).{6,}$/, {
-    message:
+    error:
       'Password must contain at least one uppercase letter, one lowercase letter, number and one special character.',
   })
 
 const imageFile = z
-  .instanceof(File)
-  .refine(file => file.size > 0, 'File required')
-  .refine(file => file.size <= MAX_IMAGE_BYTES, {
-    message: `Max size ${MAX_IMAGE_BYTES} bytes`,
+  .file()
+  .min(1, { error: 'File required' })
+  .max(MAX_IMAGE_BYTES, { error: `Max size ${MAX_IMAGE_BYTES} bytes` })
+  .mime([...ACCEPTED_MIMES], {
+    error: `Allowed types: ${ACCEPTED_MIMES.join(', ')}`,
   })
-  .refine(file => !file.type || ACCEPTED_MIMES.includes(file.type), {
-    message: `Allowed types: ${ACCEPTED_MIMES.join(', ')}`,
-  })
+  .transform(value => value as File)
 
 const registerSchema = z.object({
   username: z
     .string()
-    .nonempty()
-    .max(12, { message: 'Username must be at most 12 characters long' }),
+    .min(1, { error: 'Username is required' })
+    .max(12, { error: 'Username must be at most 12 characters long' }),
   fullname: z
     .string()
-    .min(6, { message: 'Fullname must be at least 6 characters long' })
-    .max(15, { message: 'Fullname must be at most 15 characters long' }),
-  email: z.email({ message: 'Invalid email address' }).nonempty(),
+    .min(6, { error: 'Fullname must be at least 6 characters long' })
+    .max(15, { error: 'Fullname must be at most 15 characters long' }),
+  email: z.email({ error: 'Invalid email address' }),
   password: strongPassword,
 })
 
 const loginSchema = registerSchema.pick({ username: true, password: true })
-
-const refreshTokenSchema = z.object({
-  refreshToken: z.string().nonempty(),
-})
 
 const changePasswordSchema = z.object({
   currentPassword: strongPassword,
@@ -67,13 +60,13 @@ const changePasswordSchema = z.object({
 const updateAccountDetailsSchema = z.object({
   fullname: z
     .string()
-    .min(6, { message: 'Fullname must be at least 6 characters long' })
-    .max(15, { message: 'Fullname must be at most 15 characters long' })
+    .min(6, { error: 'Fullname must be at least 6 characters long' })
+    .max(15, { error: 'Fullname must be at most 15 characters long' })
     .optional(),
-  email: z.string().email({ message: 'Invalid email address' }).optional(),
+  email: z.email({ error: 'Invalid email address' }).optional(),
   username: z
     .string()
-    .max(12, { message: 'Username must be at most 12 characters long' })
+    .max(12, { error: 'Username must be at most 12 characters long' })
     .optional(),
 })
 
@@ -86,7 +79,7 @@ const user = factory
   .basePath('/users')
   .post('/register', zValidator('json', registerSchema), async c => {
     const { username, fullname, email, password } = c.req.valid('json')
-    const db = database(c.env.DATABASE_URL)
+    const db = c.get('db')
     const [existingUser] = await db
       .select({ id: users.id })
       .from(users)
@@ -147,7 +140,7 @@ const user = factory
   })
   .post('/login', zValidator('json', loginSchema), async c => {
     const { username, password } = c.req.valid('json')
-    const db = database(c.env.DATABASE_URL)
+    const db = c.get('db')
     const userRecord = await db.query.users.findFirst({
       where: {
         username: username,
@@ -204,7 +197,7 @@ const user = factory
       throw HTTP.Error(HttpStatus.UNAUTHORIZED, 'Invalid refresh token')
     }
     const userId = userPayload.userId
-    const db = database(c.env.DATABASE_URL)
+    const db = c.get('db')
     const userRecord = await db.query.users.findFirst({
       columns: {
         id: true,
@@ -238,7 +231,7 @@ const user = factory
   })
   .post('/logout', authMiddleware, async c => {
     const userId = c.get('user')
-    const db = database(c.env.DATABASE_URL)
+    const db = c.get('db')
     await db
       .update(users)
       .set({ refreshToken: null })
@@ -253,7 +246,7 @@ const user = factory
     async c => {
       const userId = c.get('user')
       const { currentPassword, newPassword } = c.req.valid('json')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       const userRecord = await db.query.users.findFirst({
         columns: {
           id: true,
@@ -286,7 +279,7 @@ const user = factory
   )
   .get('/current-user', authMiddleware, async c => {
     const userId = c.get('user')
-    const db = database(c.env.DATABASE_URL)
+    const db = c.get('db')
     const userRecord = await db.query.users.findFirst({
       columns: {
         id: true,
@@ -317,7 +310,7 @@ const user = factory
     async c => {
       const userId = c.get('user')
       const { fullname, username, email } = c.req.valid('json')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       if (email || username) {
         const conditions: ReturnType<typeof eq>[] = []
         if (email) conditions.push(eq(users.email, email))
@@ -372,22 +365,18 @@ const user = factory
           'Valid avatar file is required'
         )
       }
-      const { CLOUDINARY_CLOUD_NAME, CLOUDINARY_UPLOAD_PRESET } = c.env
-      const avatarUrl = await uploadToCloudinary(
+      const origin = new URL(c.req.url).origin
+      const { url } = await uploadToR2(
         avatar,
-        CLOUDINARY_CLOUD_NAME,
-        CLOUDINARY_UPLOAD_PRESET
+        c.env.MEDIA_BUCKET,
+        origin,
+        'avatars'
       )
-      // @ts-ignore
-      if (!avatarUrl?.secure_url && !avatarUrl?.url) {
-        throw HTTP.Error(HttpStatus.BAD_REQUEST, 'Error while uploading avatar')
-      }
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       const [updatedUser] = await db
         .update(users)
         .set({
-          // @ts-ignore
-          avatar: avatarUrl?.secure_url || avatarUrl?.url,
+          avatar: url,
           updatedAt: new Date().toISOString(),
         })
         .where(eq(users.id, userId))
@@ -420,25 +409,18 @@ const user = factory
           'Valid cover image file is required'
         )
       }
-      const { CLOUDINARY_CLOUD_NAME, CLOUDINARY_UPLOAD_PRESET } = c.env
-      const coverImageUrl = await uploadToCloudinary(
+      const origin = new URL(c.req.url).origin
+      const { url } = await uploadToR2(
         coverImage,
-        CLOUDINARY_CLOUD_NAME,
-        CLOUDINARY_UPLOAD_PRESET
+        c.env.MEDIA_BUCKET,
+        origin,
+        'covers'
       )
-      // @ts-ignore
-      if (!coverImageUrl?.secure_url && !coverImageUrl?.url) {
-        throw HTTP.Error(
-          HttpStatus.BAD_REQUEST,
-          'Error while uploading cover image'
-        )
-      }
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       const [updatedUser] = await db
         .update(users)
         .set({
-          // @ts-ignore
-          coverImage: coverImageUrl?.secure_url || coverImageUrl?.url,
+          coverImage: url,
           updatedAt: new Date().toISOString(),
         })
         .where(eq(users.id, userId))
@@ -460,7 +442,7 @@ const user = factory
   )
   .get('/c/:username', zValidator('param', usernameParam), async c => {
     const { username } = c.req.valid('param')
-    const db = database(c.env.DATABASE_URL)
+    const db = c.get('db')
     const [channelUser] = await db
       .select({
         id: users.id,

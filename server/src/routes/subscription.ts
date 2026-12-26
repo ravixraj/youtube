@@ -1,11 +1,10 @@
-import { factory } from '#app'
+import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
+import { factory } from '#app'
+import { subscriptions } from '#db/schema'
 import { HTTP, HttpPhrase, HttpStatus } from '#lib/http'
 import { zValidator } from '#lib/zValidator'
 import { authMiddleware } from '#middlewares/auth'
-import { db as database } from '#db/index'
-import { subscriptions } from '#db/schema'
-import { and, eq } from 'drizzle-orm'
 
 const channelIdParam = z.object({ channelId: z.uuid('Invalid channel ID') })
 
@@ -14,7 +13,7 @@ const subscription = factory
   .basePath('/subscriptions')
   .get('/u/:channelId', zValidator('param', channelIdParam), async c => {
     const { channelId } = c.req.valid('param')
-    const db = database(c.env.DATABASE_URL)
+    const db = c.get('db')
     const [channel] = await db.query.subscriptions.findMany({
       where: {
         channelId,
@@ -37,7 +36,7 @@ const subscription = factory
     async c => {
       const userId = c.get('user')
       const { channelId } = c.req.valid('param')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       if (userId === channelId) {
         throw HTTP.Error(
           HttpStatus.BAD_REQUEST,
@@ -83,7 +82,7 @@ const subscription = factory
   )
   .get('/channels', authMiddleware, async c => {
     const userId = c.get('user')
-    const db = database(c.env.DATABASE_URL)
+    const db = c.get('db')
     const channels = await db.query.subscriptions.findMany({
       where: {
         subscriberId: userId,

@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig } from 'cf/config'
 
 /**
  * Secret-like files were detected but not read or migrated: .env, .env.example. Only `secrets.required` entries are migrated.
@@ -7,10 +7,10 @@ import { bindings, defineConfig } from "cf/config";
 
 export default defineConfig({
   worker: {
-    name: "youtube",
-    compatibilityDate: "2026-12-01",
-    compatibilityFlags: ["nodejs_compat"],
-    entrypoint: "src/index.ts",
+    name: 'youtube',
+    compatibilityDate: '2026-12-01',
+    compatibilityFlags: ['nodejs_compat'],
+    entrypoint: 'src/index.ts',
 
     env: {
       // Secrets
@@ -19,15 +19,14 @@ export default defineConfig({
       REFRESH_TOKEN_SECRET: bindings.secret(),
 
       // Token configuration
-      ACCESS_TOKEN_EXPIRY: bindings.text("1h"),
-      REFRESH_TOKEN_EXPIRY: bindings.text("1d"),
+      ACCESS_TOKEN_EXPIRY: bindings.text('1h'),
+      REFRESH_TOKEN_EXPIRY: bindings.text('1d'),
 
-      // Cloudinary
-      CLOUDINARY_CLOUD_NAME: bindings.text("raviraj"),
-      CLOUDINARY_UPLOAD_PRESET: bindings.text("youtube"),
+      // R2 media storage
+      MEDIA_BUCKET: bindings.r2({ name: 'youtube-media' }),
 
       // Frontend
-      CLIENT_URL: bindings.text("https://yt.raviraj.xyz/"),
+      CLIENT_URL: bindings.text('https://yt.raviraj.xyz/'),
     },
   },
-});
+})

@@ -1,11 +1,10 @@
 import { and, eq } from 'drizzle-orm'
-import { factory } from '#app'
 import { z } from 'zod'
+import { factory } from '#app'
+import { comments, likes, tweets, videos } from '#db/schema'
 import { HTTP, HttpPhrase, HttpStatus } from '#lib/http'
 import { zValidator } from '#lib/zValidator'
 import { authMiddleware } from '#middlewares/auth'
-import { db as database } from '#db/index'
-import { comments, likes, tweets, videos } from '#db/schema'
 
 const videoIdParam = z.object({ videoId: z.uuid('Invalid video ID') })
 
@@ -23,7 +22,7 @@ const like = factory
     async c => {
       const userId = c.get('user')
       const { videoId } = c.req.valid('param')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       const [video] = await db
         .select({ id: videos.id })
         .from(videos)
@@ -58,7 +57,7 @@ const like = factory
     async c => {
       const userId = c.get('user')
       const { commentId } = c.req.valid('param')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       const [comment] = await db
         .select({ id: comments.id })
         .from(comments)
@@ -93,7 +92,7 @@ const like = factory
     async c => {
       const userId = c.get('user')
       const { tweetId } = c.req.valid('param')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       const [tweet] = await db
         .select({ id: tweets.id })
         .from(tweets)
@@ -123,7 +122,7 @@ const like = factory
   )
   .get('/videos', authMiddleware, async c => {
     const userId = c.get('user')
-    const db = database(c.env.DATABASE_URL)
+    const db = c.get('db')
     const likedVideos = await db.query.likes.findMany({
       where: {
         userId,

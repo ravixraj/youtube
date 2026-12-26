@@ -1,11 +1,10 @@
-import { factory } from '#app'
+import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
+import { factory } from '#app'
+import { comments, videos } from '#db/schema'
 import { HTTP, HttpPhrase, HttpStatus } from '#lib/http'
 import { zValidator } from '#lib/zValidator'
 import { authMiddleware } from '#middlewares/auth'
-import { db as database } from '#db/index'
-import { comments, videos } from '#db/schema'
-import { and, eq } from 'drizzle-orm'
 
 const videoIdParam = z.object({ videoId: z.uuid('Invalid video ID') })
 
@@ -31,7 +30,7 @@ const comment = factory
   .basePath('/comments')
   .get('/video/:videoId', zValidator('param', videoIdParam), async c => {
     const { videoId } = c.req.valid('param')
-    const db = database(c.env.DATABASE_URL)
+    const db = c.get('db')
     const [video] = await db
       .select({ id: videos.id })
       .from(videos)
@@ -56,7 +55,7 @@ const comment = factory
     async c => {
       const userId = c.get('user')
       const { content, videoId } = c.req.valid('json')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       let newComment
       try {
         ;[newComment] = await db
@@ -101,7 +100,7 @@ const comment = factory
       const userId = c.get('user')
       const { commentId } = c.req.valid('param')
       const { content } = c.req.valid('json')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       const [updatedComment] = await db
         .update(comments)
         .set({
@@ -136,7 +135,7 @@ const comment = factory
     async c => {
       const userId = c.get('user')
       const { commentId } = c.req.valid('param')
-      const db = database(c.env.DATABASE_URL)
+      const db = c.get('db')
       const [deletedComment] = await db
         .delete(comments)
         .where(and(eq(comments.id, commentId), eq(comments.userId, userId)))
